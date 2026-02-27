@@ -1,0 +1,62 @@
+name: CI — Tests & Code Coverage
+
+on:
+  pull_request:
+    branches:
+      - main
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  TEST_PROJECT: 'tests/KcoreApp1TestAzureFunction.Tests/KcoreApp1TestAzureFunction.Tests.csproj'
+  COVERAGE_DIR: coverage
+  REPORT_DIR: coverage-report
+
+jobs:
+  test:
+    name: Test & Coverage
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Run tests with coverage
+        run: |
+          dotnet test '${{ env.TEST_PROJECT }}' \
+            --configuration Release \
+            --collect:"XPlat Code Coverage" \
+            --results-directory '${{ env.COVERAGE_DIR }}' \
+            --logger "trx;LogFileName=test-results.trx" \
+            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=cobertura
+
+      - name: Generate HTML coverage report
+        uses: danielpalme/ReportGenerator-GitHub-Action@5
+        with:
+          reports: '${{ env.COVERAGE_DIR }}/**/coverage.cobertura.xml'
+          targetdir: '${{ env.REPORT_DIR }}'
+          reporttypes: 'HtmlInline;Cobertura;MarkdownSummaryGithub'
+          verbosity: 'Warning'
+
+      - name: Write coverage summary to job summary
+        run: cat '${{ env.REPORT_DIR }}/SummaryGithub.md' >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload HTML coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: ${{ env.REPORT_DIR }}
+          retention-days: 30
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: '${{ env.COVERAGE_DIR }}/**/*.trx'
+          retention-days: 30
